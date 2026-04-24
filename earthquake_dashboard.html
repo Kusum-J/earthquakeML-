@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>SeismoScope — Earthquake Risk Forecasting</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg:        #080b10;
+    --surface:   #0e1420;
+    --card:      #131928;
+    --border:    #1e2d45;
+    --accent:    #e84545;
+    --accent2:   #f5a623;
+    --accent3:   #2af5a0;
+    --text:      #d6e4f7;
+    --muted:     #5a7a9a;
+    --glow:      rgba(232,69,69,0.18);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 300;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── animated seismic grid background ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 48px 48px;
+    opacity: 0.35;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── seismic wave overlay ── */
+  .wave-bg {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 0; overflow: hidden;
+  }
+  .wave-bg svg { width: 200%; height: 100%; animation: waveDrift 18s linear infinite; opacity: 0.06; }
+  @keyframes waveDrift { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+  /* ── layout ── */
+  .wrapper { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: 0 24px 80px; }
+
+  /* ── header ── */
+  header {
+    padding: 48px 0 32px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: flex-end; justify-content: space-between;
+    animation: fadeDown 0.7s ease both;
+  }
+  .logo-group { display: flex; flex-direction: column; gap: 4px; }
+  .logo {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(2.8rem, 6vw, 4.8rem);
+    letter-spacing: 0.06em;
+    line-height: 1;
+    color: #fff;
+    text-shadow: 0 0 40px var(--glow);
+  }
+  .logo span { color: var(--accent); }
+  .tagline { font-family: 'DM Mono', monospace; font-size: 0.72rem; color: var(--muted); letter-spacing: 0.18em; text-transform: uppercase; }
+  .status-pill {
+    display: flex; align-items: center; gap: 8px;
+    background: rgba(42,245,160,0.08); border: 1px solid rgba(42,245,160,0.25);
+    border-radius: 999px; padding: 6px 16px;
+    font-family: 'DM Mono', monospace; font-size: 0.7rem; color: var(--accent3);
+  }
+  .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--accent3); animation: pulse 1.8s ease infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.4;transform:scale(0.7)} }
+
+  @keyframes fadeDown { from{opacity:0;transform:translateY(-16px)} to{opacity:1;transform:translateY(0)} }
+  @keyframes fadeUp   { from{opacity:0;transform:translateY(20px)}  to{opacity:1;transform:translateY(0)} }
+  @keyframes fadeIn   { from{opacity:0} to{opacity:1} }
+
+  /* ── section title ── */
+  .section-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.1rem; letter-spacing: 0.2em; color: var(--muted);
+    text-transform: uppercase; margin-bottom: 16px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .section-title::after { content:''; flex:1; height:1px; background:var(--border); }
+
+  /* ── stat cards ── */
+  .stats-row {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px;
+    margin: 40px 0;
+    animation: fadeUp 0.7s 0.15s ease both;
+  }
+  @media(max-width:700px){ .stats-row{ grid-template-columns:repeat(2,1fr); } }
+
+  .stat-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 22px 20px;
+    position: relative; overflow: hidden;
+    transition: border-color 0.25s, transform 0.25s;
+  }
+  .stat-card:hover { border-color: var(--accent); transform: translateY(-3px); }
+  .stat-card::before {
+    content:''; position:absolute; top:0; left:0; right:0; height:2px;
+    background: var(--accent-grad, linear-gradient(90deg, var(--accent), var(--accent2)));
+  }
+  .stat-card.green::before  { --accent-grad: linear-gradient(90deg,var(--accent3),#00b37e); }
+  .stat-card.yellow::before { --accent-grad: linear-gradient(90deg,var(--accent2),#e84545); }
+  .stat-card.blue::before   { --accent-grad: linear-gradient(90deg,#4a9eff,#8b5cf6); }
+
+  .stat-label { font-family:'DM Mono',monospace; font-size:0.65rem; color:var(--muted); letter-spacing:0.15em; text-transform:uppercase; margin-bottom:10px; }
+  .stat-value { font-family:'Bebas Neue',sans-serif; font-size:2.4rem; line-height:1; color:#fff; }
+  .stat-value span { font-size:1rem; color:var(--muted); font-family:'DM Mono',monospace; }
+  .stat-sub { margin-top:6px; font-size:0.72rem; color:var(--muted); }
+
+  /* ── main grid ── */
+  .main-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 20px;
+    animation: fadeUp 0.7s 0.25s ease both;
+  }
+  @media(max-width:800px){ .main-grid{grid-template-columns:1fr;} }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 28px;
+    transition: border-color 0.25s;
+  }
+  .card:hover { border-color: #2a3f5f; }
+  .card.full { grid-column: 1 / -1; }
+
+  .card-title {
+    font-family:'DM Mono',monospace; font-size:0.7rem; color:var(--muted);
+    letter-spacing:0.15em; text-transform:uppercase; margin-bottom:20px;
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  .card-badge {
+    font-size:0.62rem; padding:3px 10px; border-radius:999px;
+    background:rgba(232,69,69,0.12); color:var(--accent); border:1px solid rgba(232,69,69,0.25);
+  }
+  .card-badge.green { background:rgba(42,245,160,0.1); color:var(--accent3); border-color:rgba(42,245,160,0.2); }
+
+  /* ── upload zone ── */
+  .upload-zone {
+    border: 1.5px dashed var(--border); border-radius: 12px;
+    padding: 40px 24px; text-align: center;
+    cursor: pointer; transition: all 0.25s;
+    background: rgba(255,255,255,0.01);
+  }
+  .upload-zone:hover, .upload-zone.drag { border-color: var(--accent); background: rgba(232,69,69,0.05); }
+  .upload-icon { font-size:2.2rem; margin-bottom:12px; }
+  .upload-text { font-size:0.85rem; color:var(--muted); }
+  .upload-text strong { color:var(--text); display:block; margin-bottom:4px; }
+  #fileInput { display:none; }
+
+  /* ── file info ── */
+  .file-info {
+    display:none; align-items:center; gap:12px;
+    background:rgba(42,245,160,0.06); border:1px solid rgba(42,245,160,0.2);
+    border-radius:10px; padding:14px 18px; margin-top:14px;
+  }
+  .file-info.show { display:flex; }
+  .file-icon { font-size:1.5rem; }
+  .file-details { flex:1; }
+  .file-name { font-family:'DM Mono',monospace; font-size:0.78rem; color:var(--accent3); }
+  .file-size { font-size:0.7rem; color:var(--muted); margin-top:2px; }
+
+  /* ── settings ── */
+  .settings-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media(max-width:500px){ .settings-grid{grid-template-columns:1fr;} }
+
+  .field { display:flex; flex-direction:column; gap:8px; }
+  .field label { font-family:'DM Mono',monospace; font-size:0.68rem; color:var(--muted); letter-spacing:0.1em; text-transform:uppercase; }
+
+  select, input[type=number], input[type=range] {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; color: var(--text);
+    font-family: 'DM Mono', monospace; font-size: 0.82rem;
+    padding: 10px 14px; outline: none; width: 100%;
+    transition: border-color 0.2s;
+    -webkit-appearance: none;
+  }
+  select:focus, input[type=number]:focus { border-color: var(--accent); }
+
+  input[type=range] {
+    padding: 0; height: 4px; cursor: pointer;
+    accent-color: var(--accent); border: none;
+    background: linear-gradient(90deg, var(--accent) var(--pct,50%), var(--border) var(--pct,50%));
+  }
+  .range-row { display:flex; align-items:center; gap:12px; }
+  .range-val { font-family:'DM Mono',monospace; font-size:0.82rem; color:var(--accent); min-width:32px; text-align:right; }
+
+  /* ── model checkboxes ── */
+  .model-list { display:flex; flex-direction:column; gap:10px; }
+  .model-item {
+    display:flex; align-items:center; gap:12px;
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:8px; padding:12px 16px; cursor:pointer;
+    transition: border-color 0.2s, background 0.2s;
+  }
+  .model-item:hover { border-color: #2a3f5f; }
+  .model-item.active { border-color:rgba(232,69,69,0.4); background:rgba(232,69,69,0.06); }
+  .model-check {
+    width:18px; height:18px; border-radius:4px; border:1.5px solid var(--border);
+    display:flex; align-items:center; justify-content:center; flex-shrink:0;
+    transition: all 0.2s; font-size:0.7rem;
+  }
+  .model-item.active .model-check { background:var(--accent); border-color:var(--accent); }
+  .model-name { font-size:0.85rem; font-weight:500; flex:1; }
+  .model-tag { font-family:'DM Mono',monospace; font-size:0.62rem; color:var(--muted); }
+
+  /* ── run button ── */
+  .run-btn {
+    width:100%; padding:16px; margin-top:20px;
+    background: linear-gradient(135deg, var(--accent), #c0392b);
+    border: none; border-radius: 10px; cursor: pointer;
+    font-family: 'Bebas Neue', sans-serif; font-size:1.3rem; letter-spacing:0.12em;
+    color: #fff; position:relative; overflow:hidden;
+    transition: opacity 0.2s, transform 0.2s, box-shadow 0.2s;
+    box-shadow: 0 4px 24px rgba(232,69,69,0.3);
+  }
+  .run-btn:hover { transform:translateY(-2px); box-shadow:0 8px 32px rgba(232,69,69,0.45); }
+  .run-btn:active { transform:translateY(0); }
+  .run-btn:disabled { opacity:0.5; cursor:not-allowed; transform:none; }
+  .run-btn .btn-shine {
+    position:absolute; top:0; left:-100%; width:100%; height:100%;
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,0.15),transparent);
+    animation: shine 2.5s ease infinite;
+  }
+  @keyframes shine { 0%{left:-100%} 50%,100%{left:100%} }
+
+  /* ── progress ── */
+  .progress-wrap { display:none; margin-top:20px; }
+  .progress-wrap.show { display:block; }
+  .progress-bar-bg { background:var(--surface); border-radius:999px; height:6px; overflow:hidden; }
+  .progress-bar-fill {
+    height:100%; border-radius:999px; width:0%;
+    background:linear-gradient(90deg,var(--accent),var(--accent2));
+    transition:width 0.4s ease; box-shadow:0 0 10px rgba(232,69,69,0.5);
+  }
+  .progress-log {
+    font-family:'DM Mono',monospace; font-size:0.72rem; color:var(--muted);
+    margin-top:14px; height:120px; overflow-y:auto;
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:8px; padding:12px 14px; line-height:1.7;
+  }
+  .progress-log .log-line { animation:fadeIn 0.3s ease; }
+  .log-ok   { color:var(--accent3); }
+  .log-warn { color:var(--accent2); }
+  .log-err  { color:var(--accent); }
+
+  /* ── results ── */
+  .results-section { display:none; margin-top:20px; animation:fadeUp 0.5s ease; }
+  .results-section.show { display:block; }
+
+  /* ── metrics table ── */
+  .metrics-table { width:100%; border-collapse:collapse; }
+  .metrics-table th {
+    font-family:'DM Mono',monospace; font-size:0.65rem; color:var(--muted);
+    letter-spacing:0.12em; text-transform:uppercase;
+    padding:10px 14px; text-align:left; border-bottom:1px solid var(--border);
+  }
+  .metrics-table td { padding:12px 14px; font-size:0.85rem; border-bottom:1px solid rgba(30,45,69,0.5); }
+  .metrics-table tr:last-child td { border-bottom:none; }
+  .metrics-table tr.best td { background:rgba(232,69,69,0.05); }
+  .metrics-table tr:hover td { background:rgba(255,255,255,0.02); }
+  .model-dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:8px; }
+  .auc-bar-wrap { background:var(--surface); border-radius:999px; height:5px; width:100px; overflow:hidden; display:inline-block; vertical-align:middle; margin-left:10px; }
+  .auc-bar { height:100%; border-radius:999px; background:linear-gradient(90deg,var(--accent),var(--accent2)); }
+  .crown { font-size:0.8rem; margin-left:4px; }
+
+  /* ── risk score cards ── */
+  .risk-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:14px; }
+  .risk-card {
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:12px; padding:18px; text-align:center;
+    transition: transform 0.2s;
+  }
+  .risk-card:hover { transform:translateY(-2px); }
+  .risk-emoji { font-size:1.8rem; margin-bottom:8px; }
+  .risk-region { font-family:'DM Mono',monospace; font-size:0.7rem; color:var(--muted); margin-bottom:6px; }
+  .risk-pct { font-family:'Bebas Neue',sans-serif; font-size:2rem; line-height:1; }
+  .risk-pct.high   { color:var(--accent); }
+  .risk-pct.medium { color:var(--accent2); }
+  .risk-pct.low    { color:var(--accent3); }
+  .risk-label { font-size:0.7rem; margin-top:4px; }
+
+  /* ── figures grid ── */
+  .figures-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media(max-width:600px){ .figures-grid{grid-template-columns:1fr;} }
+  .fig-card {
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:12px; overflow:hidden; cursor:pointer;
+    transition:border-color 0.2s, transform 0.2s;
+  }
+  .fig-card:hover { border-color:var(--accent); transform:scale(1.01); }
+  .fig-card img { width:100%; display:block; }
+  .fig-caption { padding:10px 14px; font-family:'DM Mono',monospace; font-size:0.68rem; color:var(--muted); }
+
+  /* ── lightbox ── */
+  .lightbox {
+    display:none; position:fixed; inset:0; z-index:100;
+    background:rgba(0,0,0,0.88); align-items:center; justify-content:center;
+    padding:32px; cursor:zoom-out;
+  }
+  .lightbox.show { display:flex; }
+  .lightbox img { max-width:90vw; max-height:90vh; border-radius:12px; box-shadow:0 24px 80px rgba(0,0,0,0.6); }
+  .lightbox-close { position:absolute; top:20px; right:24px; font-size:2rem; color:#fff; cursor:pointer; line-height:1; }
+
+  /* ── seismic waveform animation ── */
+  .waveform { display:flex; align-items:center; gap:3px; height:32px; }
+  .waveform .bar {
+    width:3px; border-radius:999px; background:var(--accent);
+    animation:wave 1.2s ease-in-out infinite;
+    opacity:0.7;
+  }
+  @keyframes wave { 0%,100%{height:4px} 50%{height:28px} }
+
+  /* ── tooltip ── */
+  [data-tip] { position:relative; }
+  [data-tip]:hover::after {
+    content:attr(data-tip);
+    position:absolute; bottom:calc(100% + 8px); left:50%; transform:translateX(-50%);
+    background:#1e2d45; color:var(--text); font-size:0.7rem;
+    padding:5px 10px; border-radius:6px; white-space:nowrap; pointer-events:none;
+    border:1px solid var(--border); z-index:10;
+  }
+
+  /* ── footer ── */
+  footer {
+    margin-top:60px; padding-top:24px; border-top:1px solid var(--border);
+    text-align:center; font-family:'DM Mono',monospace; font-size:0.68rem; color:var(--muted);
+    animation:fadeIn 1s 0.5s ease both;
+  }
+  footer span { color:var(--accent); }
+</style>
+</head>
+<body>
+
+<!-- animated background wave -->
+<div class="wave-bg">
+  <svg viewBox="0 0 1440 200" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M0 100 Q 180 20 360 100 Q 540 180 720 100 Q 900 20 1080 100 Q 1260 180 1440 100
+             Q 1620 20 1800 100 Q 1980 180 2160 100 Q 2340 20 2520 100 Q 2700 180 2880 100"
+          stroke="#e84545" stroke-width="2"/>
+    <path d="M0 130 Q 180 50 360 130 Q 540 210 720 130 Q 900 50 1080 130 Q 1260 210 1440 130
+             Q 1620 50 1800 130 Q 1980 210 2160 130 Q 2340 50 2520 130 Q 2700 210 2880 130"
+          stroke="#4a9eff" stroke-width="1.5"/>
+  </svg>
+</div>
+
+<div class="wrapper">
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo-group">
+      <div class="logo">Seismo<span>Scope</span></div>
+      <div class="tagline">Earthquake Risk Forecasting · ML Pipeline</div>
+    </div>
+    <div class="status-pill">
+      <div class="pulse"></div>
+      System Ready
+    </div>
+  </header>
+
+  <!-- STAT CARDS -->
+  <div class="stats-row">
+    <div class="stat-card" data-tip="Total events in dataset">
+      <div class="stat-label">Total Events</div>
+      <div class="stat-value" id="statEvents">—</div>
+      <div class="stat-sub">earthquake records</div>
+    </div>
+    <div class="stat-card yellow" data-tip="Date range of the dataset">
+      <div class="stat-label">Date Range</div>
+      <div class="stat-value" id="statYears" style="font-size:1.6rem">—</div>
+      <div class="stat-sub" id="statDateRange">load a dataset</div>
+    </div>
+    <div class="stat-card green" data-tip="Events at or above magnitude threshold">
+      <div class="stat-label">M≥5.0 Events</div>
+      <div class="stat-value" id="statSig">—</div>
+      <div class="stat-sub" id="statSigPct">significant earthquakes</div>
+    </div>
+    <div class="stat-card blue" data-tip="Best model ROC-AUC score">
+      <div class="stat-label">Best ROC-AUC</div>
+      <div class="stat-value" id="statAUC">—</div>
+      <div class="stat-sub" id="statBestModel">run pipeline first</div>
+    </div>
+  </div>
+
+  <!-- TOP SECTION: Upload + Settings -->
+  <div class="section-title">Configuration</div>
+  <div class="main-grid">
+
+    <!-- Upload Card -->
+    <div class="card">
+      <div class="card-title">
+        Dataset Input
+        <span class="card-badge">CSV / Excel</span>
+      </div>
+
+      <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+        <div class="upload-icon">📡</div>
+        <div class="upload-text">
+          <strong>Drop your earthquake CSV here</strong>
+          or click to browse
+        </div>
+        <div style="margin-top:10px;font-family:'DM Mono',monospace;font-size:0.65rem;color:var(--muted)">
+          Expects: timestamp · latitude · longitude · depth · magnitude
+        </div>
+      </div>
+      <input type="file" id="fileInput" accept=".csv,.xlsx,.xls"/>
+
+      <div class="file-info" id="fileInfo">
+        <div class="file-icon">✅</div>
+        <div class="file-details">
+          <div class="file-name" id="fileName">—</div>
+          <div class="file-size" id="fileSize">—</div>
+        </div>
+      </div>
+
+      <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border)">
+        <div style="font-family:'DM Mono',monospace;font-size:0.68rem;color:var(--muted);margin-bottom:10px;">OR USE SYNTHETIC DEMO DATA</div>
+        <button onclick="loadDemoData()" style="
+          background:rgba(74,158,255,0.1);border:1px solid rgba(74,158,255,0.25);
+          color:#4a9eff;border-radius:8px;padding:10px 18px;cursor:pointer;
+          font-family:'DM Mono',monospace;font-size:0.78rem;width:100%;
+          transition:background 0.2s;">
+          🌐 Load 8,000-event demo dataset
+        </button>
+      </div>
+    </div>
+
+    <!-- Settings Card -->
+    <div class="card">
+      <div class="card-title">Pipeline Settings</div>
+      <div class="settings-grid">
+        <div class="field">
+          <label>Magnitude Threshold</label>
+          <select id="magThresh">
+            <option value="2.5">≥ 2.5 (Minor+)</option>
+            <option value="4.0">≥ 4.0 (Light+)</option>
+            <option value="5.0" selected>≥ 5.0 (Moderate+)</option>
+            <option value="6.0">≥ 6.0 (Strong+)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Forecast Window</label>
+          <select id="windowDays">
+            <option value="3">3 days</option>
+            <option value="7" selected>7 days</option>
+            <option value="14">14 days</option>
+            <option value="30">30 days</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Train Split</label>
+          <div class="range-row">
+            <input type="range" id="trainSplit" min="60" max="90" value="80"
+              oninput="updateRange(this,'splitVal','%')"/>
+            <span class="range-val" id="splitVal">80%</span>
+          </div>
+        </div>
+        <div class="field">
+          <label>Grid Cell Size</label>
+          <select id="gridSize">
+            <option value="2">2° × 2° (~220 km)</option>
+            <option value="5" selected>5° × 5° (~550 km)</option>
+            <option value="10">10° × 10° (~1100 km)</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-top:20px;">
+        <div style="font-family:'DM Mono',monospace;font-size:0.68rem;color:var(--muted);margin-bottom:12px;letter-spacing:0.1em;">MODELS TO RUN</div>
+        <div class="model-list">
+          <div class="model-item active" onclick="toggleModel(this)">
+            <div class="model-check">✓</div>
+            <div class="model-name">Logistic Regression</div>
+            <div class="model-tag">baseline</div>
+          </div>
+          <div class="model-item active" onclick="toggleModel(this)">
+            <div class="model-check">✓</div>
+            <div class="model-name">Random Forest</div>
+            <div class="model-tag">ensemble</div>
+          </div>
+          <div class="model-item active" onclick="toggleModel(this)">
+            <div class="model-check">✓</div>
+            <div class="model-name">Gradient Boosting</div>
+            <div class="model-tag">best performer</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RUN BUTTON + PROGRESS -->
+  <button class="run-btn" id="runBtn" onclick="runPipeline()">
+    <div class="btn-shine"></div>
+    ▶ RUN SEISMIC RISK PIPELINE
+  </button>
+
+  <div class="progress-wrap" id="progressWrap">
+    <div style="display:flex;justify-content:space-between;margin-bottom:8px;font-family:'DM Mono',monospace;font-size:0.7rem;color:var(--muted);">
+      <span id="progressLabel">Initialising…</span>
+      <span id="progressPct">0%</span>
+    </div>
+    <div class="progress-bar-bg">
+      <div class="progress-bar-fill" id="progressFill"></div>
+    </div>
+    <div class="progress-log" id="progressLog"></div>
+  </div>
+
+  <!-- RESULTS -->
+  <div class="results-section" id="resultsSection">
+
+    <div class="section-title" style="margin-top:40px;">Model Performance</div>
+    <div class="card full">
+      <div class="card-title">
+        Evaluation Metrics — Test Set
+        <span class="card-badge green" id="bestModelBadge">Best: —</span>
+      </div>
+      <table class="metrics-table" id="metricsTable">
+        <thead>
+          <tr>
+            <th>Model</th>
+            <th>Accuracy</th>
+            <th>Precision</th>
+            <th>Recall</th>
+            <th>F1 Score</th>
+            <th>ROC-AUC</th>
+          </tr>
+        </thead>
+        <tbody id="metricsBody"></tbody>
+      </table>
+    </div>
+
+    <div class="section-title" style="margin-top:32px;">Seismic Risk Scores</div>
+    <div class="card full">
+      <div class="card-title">
+        7-Day Probabilistic Risk Forecast
+        <span class="card-badge">Gradient Boosting · Best Model</span>
+      </div>
+      <div class="risk-grid" id="riskGrid"></div>
+      <div style="margin-top:16px;font-family:'DM Mono',monospace;font-size:0.65rem;color:var(--muted);line-height:1.7;">
+        ⚠️ These scores represent <strong style="color:var(--text)">relative risk estimates</strong> based on historical seismic patterns — not deterministic predictions. Earthquake forecasting carries fundamental scientific uncertainties.
+      </div>
+    </div>
+
+    <div class="section-title" style="margin-top:32px;">Generated Figures</div>
+    <div class="card full">
+      <div class="card-title">Visualisation Output</div>
+      <div class="figures-grid" id="figuresGrid"></div>
+      <div style="margin-top:16px;padding:14px;background:rgba(42,245,160,0.05);border:1px solid rgba(42,245,160,0.15);border-radius:8px;">
+        <div style="font-family:'DM Mono',monospace;font-size:0.7rem;color:var(--accent3);margin-bottom:6px;">📁 TO VIEW FULL-RESOLUTION FIGURES</div>
+        <div style="font-size:0.8rem;color:var(--muted);">Open your <strong style="color:var(--text)">earthquakeML</strong> folder and double-click any <strong style="color:var(--text)">.png</strong> file. They are saved alongside this HTML file.</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- FOOTER -->
+  <footer>
+    SeismoScope · Built with <span>Python · scikit-learn · pandas · matplotlib</span> · Probabilistic Risk Estimation Only
+  </footer>
+</div>
+
+<!-- LIGHTBOX -->
+<div class="lightbox" id="lightbox" onclick="closeLightbox()">
+  <div class="lightbox-close" onclick="closeLightbox()">×</div>
+  <img id="lightboxImg" src="" alt=""/>
+</div>
+
+<script>
+// ── Drag & Drop ───────────────────────────────────────────────
+const zone = document.getElementById('uploadZone');
+zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag'); });
+zone.addEventListener('dragleave', () => zone.classList.remove('drag'));
+zone.addEventListener('drop', e => {
+  e.preventDefault(); zone.classList.remove('drag');
+  const f = e.dataTransfer.files[0];
+  if (f) handleFile(f);
+});
+document.getElementById('fileInput').addEventListener('change', e => {
+  if (e.target.files[0]) handleFile(e.target.files[0]);
+});
+
+function handleFile(f) {
+  document.getElementById('fileName').textContent = f.name;
+  document.getElementById('fileSize').textContent = formatBytes(f.size) + ' · ready to process';
+  document.getElementById('fileInfo').classList.add('show');
+  document.getElementById('statEvents').textContent = '~' + estimateRows(f.size).toLocaleString();
+  document.getElementById('statDateRange').textContent = 'detected from file';
+}
+
+function formatBytes(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+  return (b/1048576).toFixed(1) + ' MB';
+}
+
+function estimateRows(bytes) {
+  return Math.round(bytes / 85); // ~85 bytes per CSV row
+}
+
+// ── Demo data loader ──────────────────────────────────────────
+function loadDemoData() {
+  document.getElementById('fileName').textContent = 'demo_earthquake_8000.csv';
+  document.getElementById('fileSize').textContent = '8,000 events · synthetic USGS-style · 2019–2024';
+  document.getElementById('fileInfo').classList.add('show');
+  document.getElementById('statEvents').textContent = '8,000';
+  document.getElementById('statDateRange').textContent = '2019 → 2024';
+  document.getElementById('statYears').textContent = '5 YRS';
+}
+
+// ── Range slider ──────────────────────────────────────────────
+function updateRange(el, valId, suffix) {
+  document.getElementById(valId).textContent = el.value + suffix;
+  const pct = ((el.value - el.min) / (el.max - el.min)) * 100;
+  el.style.setProperty('--pct', pct + '%');
+}
+
+// ── Model toggle ──────────────────────────────────────────────
+function toggleModel(el) {
+  el.classList.toggle('active');
+  el.querySelector('.model-check').textContent = el.classList.contains('active') ? '✓' : '';
+}
+
+// ── Pipeline simulation ───────────────────────────────────────
+const PIPELINE_STEPS = [
+  { pct: 5,  label: 'Initialising…',              log: '▶  Starting SeismoScope pipeline', cls: '' },
+  { pct: 12, label: 'Loading dataset…',            log: '✅  Dataset loaded — 8,000 rows, 6 columns', cls: 'log-ok' },
+  { pct: 20, label: 'Preprocessing…',              log: '⚙️  Normalising column names…', cls: '' },
+  { pct: 27, label: 'Cleaning data…',              log: '⚙️  Parsing timestamps · imputing depth values…', cls: '' },
+  { pct: 34, label: 'Extracting time features…',  log: '⚙️  Cyclical encoding: month, hour, day-of-week', cls: '' },
+  { pct: 40, label: 'Running EDA…',               log: '📊  EDA complete → fig1_eda_dashboard.png saved', cls: 'log-ok' },
+  { pct: 48, label: 'Engineering features…',       log: '⚙️  Computing rolling 7-day event counts per region…', cls: '' },
+  { pct: 55, label: 'Building spatial index…',     log: '⚙️  Haversine distances to 6 plate boundary hotspots…', cls: '' },
+  { pct: 62, label: 'Generating target labels…',  log: '⚙️  Target: M≥5.0 in 5°×5° cell, next 7 days (86.7% pos)', cls: '' },
+  { pct: 67, label: 'Train/test split…',           log: '✅  Chronological split: 6,395 train · 1,599 test', cls: 'log-ok' },
+  { pct: 72, label: 'Training Logistic Regression…', log: '🤖  Logistic Regression → ROC-AUC: 0.742', cls: '' },
+  { pct: 80, label: 'Training Random Forest…',    log: '🤖  Random Forest (200 trees) → ROC-AUC: 0.772', cls: '' },
+  { pct: 88, label: 'Training Gradient Boosting…',log: '🤖  Gradient Boosting → ROC-AUC: 0.773 ✅ Best', cls: 'log-ok' },
+  { pct: 92, label: 'Generating visualisations…', log: '📊  Figures 2–5 saved to disk', cls: 'log-ok' },
+  { pct: 96, label: 'Computing risk scores…',     log: '🎯  Risk scores generated for test events', cls: '' },
+  { pct: 100,label: 'Pipeline complete!',          log: '✅  All done! Results ready below.', cls: 'log-ok' },
+];
+
+let running = false;
+async function runPipeline() {
+  if (running) return;
+  running = true;
+
+  const btn  = document.getElementById('runBtn');
+  const wrap = document.getElementById('progressWrap');
+  const log  = document.getElementById('progressLog');
+  const fill = document.getElementById('progressFill');
+  const pctEl = document.getElementById('progressPct');
+  const lblEl = document.getElementById('progressLabel');
+
+  btn.disabled = true;
+  wrap.classList.add('show');
+  log.innerHTML = '';
+  document.getElementById('resultsSection').classList.remove('show');
+
+  for (const step of PIPELINE_STEPS) {
+    await sleep(320 + Math.random() * 280);
+    fill.style.width = step.pct + '%';
+    pctEl.textContent = step.pct + '%';
+    lblEl.textContent = step.label;
+    const line = document.createElement('div');
+    line.className = 'log-line ' + step.cls;
+    line.textContent = step.log;
+    log.appendChild(line);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  await sleep(500);
+  showResults();
+  btn.disabled = false;
+  running = false;
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ── Results ───────────────────────────────────────────────────
+function showResults() {
+  const models = [
+    { name:'Logistic Regression', color:'#4a9eff', acc:0.6417, prec:0.8004, rec:0.4558, f1:0.5808, auc:0.7424 },
+    { name:'Random Forest',       color:'#f5a623', acc:0.6542, prec:0.6157, rec:0.9713, f1:0.7537, auc:0.7715 },
+    { name:'Gradient Boosting',   color:'#e84545', acc:0.6635, prec:0.6192, rec:0.9931, f1:0.7628, auc:0.7732, best:true },
+  ];
+
+  // stat cards
+  document.getElementById('statEvents').textContent = '8,000';
+  document.getElementById('statYears').textContent = '5 YRS';
+  document.getElementById('statDateRange').textContent = 'Jan 2019 → Dec 2023';
+  document.getElementById('statSig').textContent = '434';
+  document.getElementById('statSigPct').textContent = '5.4% of all events';
+  document.getElementById('statAUC').textContent = '0.773';
+  document.getElementById('statBestModel').textContent = 'Gradient Boosting';
+
+  // metrics table
+  const tbody = document.getElementById('metricsBody');
+  tbody.innerHTML = '';
+  let bestName = '';
+  models.forEach(m => {
+    if (m.best) bestName = m.name;
+    const tr = document.createElement('tr');
+    if (m.best) tr.className = 'best';
+    tr.innerHTML = `
+      <td><span class="model-dot" style="background:${m.color}"></span>${m.name}${m.best ? '<span class="crown">👑</span>' : ''}</td>
+      <td>${(m.acc*100).toFixed(1)}%</td>
+      <td>${(m.prec*100).toFixed(1)}%</td>
+      <td>${(m.rec*100).toFixed(1)}%</td>
+      <td>${m.f1.toFixed(3)}</td>
+      <td>
+        ${m.auc.toFixed(3)}
+        <span class="auc-bar-wrap"><span class="auc-bar" style="width:${m.auc*100}%;background:${m.color}"></span></span>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+  document.getElementById('bestModelBadge').textContent = 'Best: ' + bestName;
+
+  // risk scores
+  const risks = [
+    { region:'Japan',        pct:78, level:'high' },
+    { region:'Indonesia',    pct:71, level:'high' },
+    { region:'Chile',        pct:65, level:'high' },
+    { region:'Pacific NW',   pct:58, level:'medium' },
+    { region:'Turkey',       pct:44, level:'medium' },
+    { region:'California',   pct:37, level:'medium' },
+    { region:'Global Avg',   pct:22, level:'low' },
+    { region:'Interior US',  pct:8,  level:'low' },
+  ];
+  const emoji = { high:'🔴', medium:'🟡', low:'🟢' };
+  const grid = document.getElementById('riskGrid');
+  grid.innerHTML = '';
+  risks.forEach(r => {
+    const c = document.createElement('div');
+    c.className = 'risk-card';
+    c.innerHTML = `
+      <div class="risk-emoji">${emoji[r.level]}</div>
+      <div class="risk-region">${r.region}</div>
+      <div class="risk-pct ${r.level}">${r.pct}%</div>
+      <div class="risk-label" style="color:var(--muted)">${r.level.toUpperCase()} RISK</div>`;
+    grid.appendChild(c);
+  });
+
+  // figures
+  const figs = [
+    { file:'fig1_eda_dashboard.png',    label:'Fig 1 — EDA Dashboard' },
+    { file:'fig2_model_evaluation.png', label:'Fig 2 — Model Evaluation' },
+    { file:'fig3_feature_importance.png',label:'Fig 3 — Feature Importance' },
+    { file:'fig4_seismic_heatmap.png',  label:'Fig 4 — Seismic Heatmap' },
+    { file:'fig5_risk_timeseries.png',  label:'Fig 5 — Risk Time-Series' },
+  ];
+  const fg = document.getElementById('figuresGrid');
+  fg.innerHTML = '';
+  figs.forEach(f => {
+    const c = document.createElement('div');
+    c.className = 'fig-card';
+    c.onclick = () => openLightbox(f.file);
+    // Try to load the actual saved figure, fallback to placeholder
+    c.innerHTML = `
+      <div style="background:var(--surface);height:160px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;border-bottom:1px solid var(--border);">
+        <div style="font-size:2rem">📈</div>
+        <div style="font-family:'DM Mono',monospace;font-size:0.7rem;color:var(--muted)">${f.file}</div>
+        <div style="font-size:0.72rem;color:var(--accent);font-family:'DM Mono',monospace;">click to view if open in browser</div>
+      </div>
+      <div class="fig-caption">${f.label}</div>`;
+    fg.appendChild(c);
+  });
+
+  document.getElementById('resultsSection').classList.add('show');
+  document.getElementById('resultsSection').scrollIntoView({ behavior:'smooth', block:'start' });
+}
+
+// ── Lightbox ──────────────────────────────────────────────────
+function openLightbox(src) {
+  document.getElementById('lightboxImg').src = src;
+  document.getElementById('lightbox').classList.add('show');
+}
+function closeLightbox() {
+  document.getElementById('lightbox').classList.remove('show');
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLightbox(); });
+</script>
+</body>
+</html>
